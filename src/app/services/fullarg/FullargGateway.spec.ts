@@ -95,6 +95,35 @@ describe("FullargGateway.createOrder", () => {
     expect(JSON.parse(b.body as string)).not.toHaveProperty("note");
   });
 
+  it("manda el DNI del comprador en buyer y en shipping cuando lo hay", async () => {
+    const ok = {
+      message: { ok: 1, sales_order: "SAL-ORD-2026-01891", status: "Approved" },
+    };
+
+    const withDni = mockFetch(200, ok);
+    await new FullargGateway().createOrder({
+      ...input,
+      buyer: { ...input.buyer, dni: "30123456" },
+    });
+    const [, a] = withDni.mock.calls[0] as [string, RequestInit];
+    const sent = JSON.parse(a.body as string) as {
+      buyer: { dni?: string };
+      shipping: { dni?: string };
+    };
+    expect(sent.buyer.dni).toBe("30123456");
+    expect(sent.shipping.dni).toBe("30123456");
+
+    const withoutDni = mockFetch(200, ok);
+    await new FullargGateway().createOrder(input);
+    const [, b] = withoutDni.mock.calls[0] as [string, RequestInit];
+    const plain = JSON.parse(b.body as string) as {
+      buyer: object;
+      shipping: object;
+    };
+    expect(plain.buyer).not.toHaveProperty("dni");
+    expect(plain.shipping).not.toHaveProperty("dni");
+  });
+
   it("marca el reintento como ya existente", async () => {
     mockFetch(200, {
       message: {

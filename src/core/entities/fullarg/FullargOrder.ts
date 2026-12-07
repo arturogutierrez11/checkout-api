@@ -11,6 +11,11 @@ export interface CreateFullargOrderInput {
     name: string;
     email: string;
     phone: string;
+    /**
+     * DNI del comprador. La doc de create_order no lo lista; lo mandamos en
+     * buyer.dni y shipping.dni (order_detail lo expone como shipping `dni`).
+     */
+    dni?: string;
   };
   /** Notas de entrega (`note`, máx. 500 caracteres); se ven en "Notas del pedido" de Fullarg. */
   note?: string;

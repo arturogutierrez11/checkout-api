@@ -91,6 +91,7 @@ export class FullargGateway implements IFullargGateway {
           name: input.buyer.name,
           email: input.buyer.email,
           phone: input.buyer.phone,
+          ...(input.buyer.dni ? { dni: input.buyer.dni } : {}),
         },
         shipping: {
           address: input.shipping.address,
@@ -98,6 +99,7 @@ export class FullargGateway implements IFullargGateway {
           state: input.shipping.state,
           postal_code: input.shipping.postalCode,
           country: "AR",
+          ...(input.buyer.dni ? { dni: input.buyer.dni } : {}),
         },
       }),
     });

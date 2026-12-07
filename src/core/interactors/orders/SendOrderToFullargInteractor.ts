@@ -80,6 +80,7 @@ export class SendOrderToFullargInteractor {
         name: `${order.customerFirstName} ${order.customerLastName}`.trim(),
         email: order.customerEmail,
         phone: order.customerPhone,
+        dni: order.billingDni?.trim() || undefined,
       },
       shipping: {
         address: buildAddressLine(order),
