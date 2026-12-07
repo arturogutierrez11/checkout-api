@@ -300,21 +300,30 @@ export class ResendOrderEmailSender implements IOrderEmailSender {
   }
 
   async sendOrderShipped(order: Order): Promise<void> {
-    const carrierLine = order.shippingCarrier
+    const carrier = order.shippingCarrier
       ? escapeHtml(order.shippingCarrier)
       : "Nuestro transportista";
+    const hasTracking = Boolean(order.shippingTrackingNumber);
+    // Flex (envío en el día, mensajero propio) no tiene número de seguimiento.
+    const isSameDay = !hasTracking && /flex/i.test(order.shippingCarrier ?? "");
+
     const trackingRows: SummaryRow[] = [
       {
         label: "Producto",
         value: `${escapeHtml(order.productName)} × ${order.quantity}`,
       },
-      { label: "Transportista", value: carrierLine },
       {
-        label: "N° de seguimiento",
-        value: order.shippingTrackingNumber
-          ? escapeHtml(order.shippingTrackingNumber)
-          : "A confirmar",
+        label: "Transportista",
+        value: isSameDay ? `${carrier} · entrega en el día` : carrier,
       },
+      ...(hasTracking
+        ? [
+            {
+              label: "N° de seguimiento",
+              value: escapeHtml(order.shippingTrackingNumber ?? ""),
+            },
+          ]
+        : []),
       { label: "N° de orden", value: escapeHtml(order.id) },
     ];
 
@@ -322,20 +331,27 @@ export class ResendOrderEmailSender implements IOrderEmailSender {
       ? `<a href="${escapeHtml(order.shippingLabelUrl)}" style="display:inline-block; margin-top:18px; padding:12px 22px; background:${INK}; color:#ffffff; font-size:13px; font-weight:700; text-decoration:none; border-radius:999px;">Rastrear mi envío</a>`
       : "";
 
+    const intro = hasTracking
+      ? "Despachamos tu pedido. Acá tenés los datos para hacerle seguimiento."
+      : isSameDay
+        ? "Despachamos tu pedido con Flex, nuestro envío en el día."
+        : "Despachamos tu pedido.";
+
     await this.send({
       to: [order.customerEmail],
       subject: "Tu pedido está en camino — Rituo",
-      text: `Hola ${order.customerFirstName}, tu pedido ya salió con ${carrierLine}${
-        order.shippingTrackingNumber
+      text: `Hola ${order.customerFirstName}, tu pedido ya salió con ${carrier}${
+        hasTracking
           ? ` (seguimiento: ${order.shippingTrackingNumber})`
-          : ""
+          : isSameDay
+            ? " (envío en el día)"
+            : ""
       }. N° de orden: ${order.id}.`,
       html: emailShell({
-        preheader: `Tu Rituo ya está en camino con ${carrierLine}.`,
+        preheader: `Tu Rituo ya está en camino con ${carrier}.`,
         eyebrow: "Pedido enviado",
         heading: `¡Tu Rituo está en camino, ${escapeHtml(order.customerFirstName)}!`,
-        intro:
-          "Despachamos tu pedido. Acá tenés los datos para hacerle seguimiento.",
+        intro,
         bodyHtml: `${summaryTable(trackingRows)}${trackingCta}`,
       }),
       tags: [

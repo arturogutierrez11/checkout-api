@@ -3,10 +3,45 @@ import { IFullargGateway } from "../../../core/adapters/services/fullarg/IFullar
 import {
   CreateFullargOrderInput,
   CreatedFullargOrder,
+  FullargOrderDetail,
 } from "../../../core/entities/fullarg/FullargOrder";
 import { env } from "../../../config/env";
 
 const CREATE_ORDER_PATH = "/api/method/wms_3pl.api.public_v1.create_order";
+const ORDER_DETAIL_PATH = "/api/method/wms_3pl.api.public_v1.order_detail";
+
+/** Estados de fulfillment de Fullarg que significan "ya salió del depósito". */
+const SHIPPED_STATUSES = new Set(["shipped", "delivered"]);
+
+function text(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) {
+    return value.trim();
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
+
+  return null;
+}
+
+function firstText(...values: unknown[]): string | null {
+  for (const value of values) {
+    const found = text(value);
+
+    if (found) {
+      return found;
+    }
+  }
+
+  return null;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
 
 /** Contenido de create_order (docs: https://app.fullarg.com/assets/wms_3pl/help/integraciones/api-mcp.html). */
 interface FullargCreateOrderResult {
@@ -78,7 +113,8 @@ export class FullargGateway implements IFullargGateway {
     }
 
     if (!response.ok || !data.sales_order) {
-      const detail = data.error?.message ?? (text.slice(0, 500) || "sin detalle");
+      const detail =
+        data.error?.message ?? (text.slice(0, 500) || "sin detalle");
       throw new Error(
         `Fullarg rechazó el envío (${response.status}${
           data.error?.code ? ` ${data.error.code}` : ""
@@ -93,6 +129,55 @@ export class FullargGateway implements IFullargGateway {
         data.created === false ||
         data.already_exists === true ||
         data.idempotent_replay === true,
+    };
+  }
+  async getOrderDetail(salesOrder: string): Promise<FullargOrderDetail> {
+    if (!env.fullargApiKey) {
+      throw new Error("Fullarg no está configurado (falta FULLARG_API_KEY).");
+    }
+
+    const url = `${env.fullargBaseUrl}${ORDER_DETAIL_PATH}?sales_order=${encodeURIComponent(salesOrder)}`;
+    const response = await fetch(url, {
+      headers: { "X-API-Key": env.fullargApiKey, Accept: "application/json" },
+    });
+    const body = await response.text();
+
+    let parsed: Record<string, unknown> = {};
+
+    try {
+      parsed = body ? (JSON.parse(body) as Record<string, unknown>) : {};
+    } catch {
+      // Respuesta no-JSON: se reporta abajo con el texto crudo.
+    }
+
+    // Frappe envuelve el resultado en `message`.
+    const detail = record(parsed.message ?? parsed);
+
+    if (!response.ok || !detail.name) {
+      throw new Error(
+        `Fullarg no pudo informar la orden ${salesOrder} (${response.status}): ${body.slice(0, 300) || "sin detalle"}`,
+      );
+    }
+
+    const shipping = record(detail.shipping);
+    const shippingTrack = record(shipping.shipping_track);
+    const fulfillmentStatus = text(detail.fulfillment_status);
+
+    return {
+      fulfillmentStatus,
+      shipped: SHIPPED_STATUSES.has((fulfillmentStatus ?? "").toLowerCase()),
+      carrier: firstText(shippingTrack.carrier, shipping.method_detail),
+      sameDay:
+        Boolean(shipping.same_day) ||
+        Boolean(shippingTrack.same_day) ||
+        Boolean(shippingTrack.is_flex),
+      trackingNumber: firstText(detail.tracking, detail.seguimiento_tracking),
+      trackingUrl: firstText(
+        detail.seguimiento_open_url,
+        detail.public_track_url,
+        detail.tracking_display_url,
+        detail.seguimiento_andreani_url,
+      ),
     };
   }
 }

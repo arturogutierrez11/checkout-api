@@ -124,3 +124,94 @@ describe("FullargGateway.createOrder", () => {
     );
   });
 });
+
+describe("FullargGateway.getOrderDetail", () => {
+  beforeAll(() => {
+    env.fullargApiKey = "fullarg_sk_test";
+  });
+
+  // Forma real de order_detail de Fullarg, recortada a lo que usamos.
+  const flexShippedResponse = {
+    message: {
+      name: "SAL-ORD-2026-02281",
+      fulfillment_status: "Shipped",
+      tracking: "",
+      seguimiento_tracking: "",
+      seguimiento_open_url: "",
+      public_track_url: "",
+      shipping: {
+        method_detail: "Flex",
+        same_day: true,
+        shipping_track: { carrier: "Flex", is_flex: 1, same_day: 1 },
+      },
+    },
+  };
+
+  it("lee un envío Flex despachado: sin número de seguimiento", async () => {
+    const fetchMock = mockFetch(200, flexShippedResponse);
+
+    const detail = await new FullargGateway().getOrderDetail(
+      "SAL-ORD-2026-02281",
+    );
+
+    expect(detail).toEqual({
+      fulfillmentStatus: "Shipped",
+      shipped: true,
+      carrier: "Flex",
+      sameDay: true,
+      trackingNumber: null,
+      trackingUrl: null,
+    });
+    const [url] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("order_detail?sales_order=SAL-ORD-2026-02281");
+  });
+
+  it("lee el seguimiento y el link cuando es un correo", async () => {
+    mockFetch(200, {
+      message: {
+        name: "SAL-ORD-2026-02290",
+        fulfillment_status: "Shipped",
+        tracking: "360002345678901",
+        seguimiento_andreani_url:
+          "https://www.andreani.com/#!/informacionEnvio/360002345678901",
+        shipping: {
+          method_detail: "Andreani",
+          shipping_track: { carrier: "Andreani" },
+        },
+      },
+    });
+
+    const detail = await new FullargGateway().getOrderDetail(
+      "SAL-ORD-2026-02290",
+    );
+
+    expect(detail).toMatchObject({
+      shipped: true,
+      sameDay: false,
+      carrier: "Andreani",
+      trackingNumber: "360002345678901",
+      trackingUrl:
+        "https://www.andreani.com/#!/informacionEnvio/360002345678901",
+    });
+  });
+
+  it("una orden que todavía no salió no figura como despachada", async () => {
+    mockFetch(200, {
+      message: { name: "SAL-ORD-2026-02300", fulfillment_status: "Packing" },
+    });
+
+    const detail = await new FullargGateway().getOrderDetail(
+      "SAL-ORD-2026-02300",
+    );
+
+    expect(detail.shipped).toBe(false);
+  });
+
+  it("falla con un mensaje claro si Fullarg no encuentra la orden", async () => {
+    mockFetch(404, { message: { error: { code: "not_found" } } });
+
+    await expect(
+      new FullargGateway().getOrderDetail("SAL-ORD-0000"),
+    ).rejects.toThrow("Fullarg no pudo informar la orden SAL-ORD-0000 (404)");
+  });
+});

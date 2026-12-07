@@ -36,6 +36,8 @@ import { SetInvoiceStatusInteractor } from "../../../core/interactors/orders/Set
 import { SendOrderToFullargInteractor } from "../../../core/interactors/orders/SendOrderToFullargInteractor";
 import { ResendShippedEmailInteractor } from "../../../core/interactors/orders/ResendShippedEmailInteractor";
 import { OrderTrackingMissingError } from "../../../core/interactors/orders/OrderTrackingMissingError";
+import { OrderNotInFullargError } from "../../../core/interactors/orders/OrderNotInFullargError";
+import { SyncFullargShipmentInteractor } from "../../../core/interactors/orders/SyncFullargShipmentInteractor";
 import { SetShippingStatusInteractor } from "../../../core/interactors/orders/SetShippingStatusInteractor";
 import { InsufficientStockError } from "../../../core/interactors/orders/InsufficientStockError";
 import { OrderNotCancellableError } from "../../../core/interactors/orders/OrderNotCancellableError";
@@ -82,6 +84,7 @@ export class OrdersService {
     private readonly setInvoiceStatusInteractor: SetInvoiceStatusInteractor,
     private readonly sendOrderToFullargInteractor: SendOrderToFullargInteractor,
     private readonly resendShippedEmailInteractor: ResendShippedEmailInteractor,
+    private readonly syncFullargShipmentInteractor: SyncFullargShipmentInteractor,
     private readonly idempotencyService: IdempotencyService,
   ) {}
 
@@ -358,6 +361,29 @@ export class OrdersService {
       if (err instanceof ProductNotFoundError) {
         throw new NotFoundException(
           apiError(ApiErrorCode.productNotFound, err.message),
+        );
+      }
+      throw new BadGatewayException(
+        apiError(
+          ApiErrorCode.fullargRequestFailed,
+          err instanceof Error ? err.message : "Fullarg request failed",
+        ),
+      );
+    }
+  }
+
+  async syncFullarg(orderId: string): Promise<Order> {
+    try {
+      return await this.syncFullargShipmentInteractor.execute(orderId);
+    } catch (err) {
+      if (err instanceof OrderNotFoundError) {
+        throw new NotFoundException(
+          apiError(ApiErrorCode.orderNotFound, err.message),
+        );
+      }
+      if (err instanceof OrderNotInFullargError) {
+        throw new ConflictException(
+          apiError(ApiErrorCode.orderNotInFullarg, err.message),
         );
       }
       throw new BadGatewayException(

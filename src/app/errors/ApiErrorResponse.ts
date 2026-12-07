@@ -13,6 +13,7 @@ export const ApiErrorCode = {
   zipnovaRequestFailed: "ZIPNOVA_REQUEST_FAILED",
   fullargRequestFailed: "FULLARG_REQUEST_FAILED",
   orderTrackingMissing: "ORDER_TRACKING_MISSING",
+  orderNotInFullarg: "ORDER_NOT_IN_FULLARG",
   emailSendFailed: "EMAIL_SEND_FAILED",
   warehouseNotFound: "WAREHOUSE_NOT_FOUND",
   invalidDispatcher: "INVALID_DISPATCHER",

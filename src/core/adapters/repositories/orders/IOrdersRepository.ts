@@ -75,7 +75,8 @@ export interface IOrdersRepository {
   ): Promise<void>;
   /**
    * Atomic "first one wins": reserves the right to send the shipped email. Only succeeds if the
-   * order has a tracking number and the email wasn't sent yet. Returns whether this call got it.
+   * email wasn't sent yet. Whether the order is ready to notify is the caller's call (Flex has no tracking number).
+   * Returns whether this call got it.
    */
   claimShippedEmail(orderId: string): Promise<boolean>;
   /** Gives the claim back (the send failed) so a later webhook or a manual retry can try again. */

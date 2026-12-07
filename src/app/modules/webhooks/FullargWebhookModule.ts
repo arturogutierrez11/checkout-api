@@ -11,6 +11,12 @@ import {
   IOrderEmailSender,
   ORDER_EMAIL_SENDER,
 } from "../../../core/adapters/services/orderEmail/IOrderEmailSender";
+import {
+  FULLARG_GATEWAY,
+  IFullargGateway,
+} from "../../../core/adapters/services/fullarg/IFullargGateway";
+import { SyncFullargShipmentInteractor } from "../../../core/interactors/orders/SyncFullargShipmentInteractor";
+import { FullargGateway } from "../../services/fullarg/FullargGateway";
 import { ProcessFullargWebhookInteractor } from "../../../core/interactors/webhooks/ProcessFullargWebhookInteractor";
 import { FullargWebhookController } from "../../controllers/webhooks/FullargWebhookController";
 import { FullargWebhookService } from "../../services/webhooks/FullargWebhookService";
@@ -18,19 +24,45 @@ import { FullargWebhookService } from "../../services/webhooks/FullargWebhookSer
 @Module({
   controllers: [FullargWebhookController],
   providers: [
+    { provide: FULLARG_GATEWAY, useClass: FullargGateway },
+    {
+      provide: SyncFullargShipmentInteractor,
+      useFactory: (
+        ordersRepository: IOrdersRepository,
+        orderEventsRepository: IOrderEventsRepository,
+        fullargGateway: IFullargGateway,
+        orderEmailSender: IOrderEmailSender,
+      ) =>
+        new SyncFullargShipmentInteractor(
+          ordersRepository,
+          orderEventsRepository,
+          fullargGateway,
+          orderEmailSender,
+        ),
+      inject: [
+        ORDERS_REPOSITORY,
+        ORDER_EVENTS_REPOSITORY,
+        FULLARG_GATEWAY,
+        ORDER_EMAIL_SENDER,
+      ],
+    },
     {
       provide: ProcessFullargWebhookInteractor,
       useFactory: (
         ordersRepository: IOrdersRepository,
         orderEventsRepository: IOrderEventsRepository,
-        orderEmailSender: IOrderEmailSender,
+        syncFullargShipmentInteractor: SyncFullargShipmentInteractor,
       ) =>
         new ProcessFullargWebhookInteractor(
           ordersRepository,
           orderEventsRepository,
-          orderEmailSender,
+          syncFullargShipmentInteractor,
         ),
-      inject: [ORDERS_REPOSITORY, ORDER_EVENTS_REPOSITORY, ORDER_EMAIL_SENDER],
+      inject: [
+        ORDERS_REPOSITORY,
+        ORDER_EVENTS_REPOSITORY,
+        SyncFullargShipmentInteractor,
+      ],
     },
     FullargWebhookService,
   ],

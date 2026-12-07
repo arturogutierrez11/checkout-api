@@ -1,18 +1,16 @@
 import { IOrdersRepository } from "../../adapters/repositories/orders/IOrdersRepository";
-import { IOrderEmailSender } from "../../adapters/services/orderEmail/IOrderEmailSender";
 import { Order } from "../../entities/orders/Order";
+import { SyncFullargShipmentInteractor } from "../orders/SyncFullargShipmentInteractor";
 import { ProcessFullargWebhookInteractor } from "./ProcessFullargWebhookInteractor";
 
 const ORDER_ID = "1408365d-4ef8-4283-8597-ca33e4b2dc7d";
 
-function build(overrides: Partial<Order> = {}, claim = true) {
+function build(overrides: Partial<Order> = {}) {
   const order = {
     id: ORDER_ID,
     status: "approved",
     shippingStatus: "pending_dispatch",
     fullargSalesOrder: "SAL-ORD-2026-01891",
-    shippingCarrier: "Andreani",
-    shippingTrackingNumber: "360002345678901",
     ...overrides,
   } as Order;
 
@@ -21,19 +19,17 @@ function build(overrides: Partial<Order> = {}, claim = true) {
     getById: jest.fn().mockResolvedValue(order),
     updateFullargStatus: jest.fn().mockResolvedValue(undefined),
     setShippingStatus: jest.fn().mockResolvedValue(true),
-    claimShippedEmail: jest.fn().mockResolvedValue(claim),
-    releaseShippedEmail: jest.fn().mockResolvedValue(undefined),
   };
   const events = { append: jest.fn().mockResolvedValue(undefined) };
-  const sender = { sendOrderShipped: jest.fn().mockResolvedValue(undefined) };
+  const sync = { execute: jest.fn().mockResolvedValue(order) };
 
   const interactor = new ProcessFullargWebhookInteractor(
     orders as unknown as IOrdersRepository,
     events,
-    sender as unknown as IOrderEmailSender,
+    sync as unknown as SyncFullargShipmentInteractor,
   );
 
-  return { interactor, orders, events, sender, order };
+  return { interactor, orders, events, sync };
 }
 
 const dispatched = {
@@ -46,12 +42,13 @@ const dispatched = {
   },
 };
 
-describe("ProcessFullargWebhookInteractor — mail de seguimiento", () => {
-  it("manda el mail al despachar y lo registra", async () => {
-    const { interactor, orders, sender, events } = build();
+describe("ProcessFullargWebhookInteractor", () => {
+  it("al despachar, guarda lo que venga y sincroniza con Fullarg para avisar al comprador", async () => {
+    const { interactor, orders, sync } = build();
 
-    await interactor.execute(dispatched);
+    const result = await interactor.execute(dispatched);
 
+    expect(result).toEqual({ matched: true });
     expect(orders.updateFullargStatus).toHaveBeenCalledWith(
       ORDER_ID,
       "shipment.dispatched",
@@ -61,48 +58,49 @@ describe("ProcessFullargWebhookInteractor — mail de seguimiento", () => {
         trackingUrl: null,
       },
     );
-    expect(sender.sendOrderShipped).toHaveBeenCalledTimes(1);
-    expect(events.append).toHaveBeenCalledWith(
-      expect.objectContaining({ eventType: "shipped_email_sent" }),
-    );
+    expect(sync.execute).toHaveBeenCalledWith(ORDER_ID, {
+      tolerateFetchError: true,
+    });
   });
 
-  it("no lo repite si ya se mandó (reintentos o varios eventos)", async () => {
-    const { interactor, sender } = build({}, false);
+  it("con otros eventos no sincroniza ni avisa", async () => {
+    const { interactor, sync } = build();
+
+    await interactor.execute({
+      event: "order.created",
+      eventId: "evt-0",
+      body: { sales_order: "SAL-ORD-2026-01891" },
+    });
+
+    expect(sync.execute).not.toHaveBeenCalled();
+  });
+
+  it("no sincroniza si la orden no está aprobada", async () => {
+    const { interactor, sync } = build({ status: "cancelled" });
 
     await interactor.execute(dispatched);
 
-    expect(sender.sendOrderShipped).not.toHaveBeenCalled();
+    expect(sync.execute).not.toHaveBeenCalled();
   });
 
-  it("no manda nada si la orden no está aprobada", async () => {
-    const { interactor, orders, sender } = build({ status: "cancelled" });
-
-    await interactor.execute(dispatched);
-
-    expect(orders.claimShippedEmail).not.toHaveBeenCalled();
-    expect(sender.sendOrderShipped).not.toHaveBeenCalled();
-  });
-
-  it("si el mail falla, no rompe el webhook y devuelve el turno para reintentar", async () => {
-    const { interactor, orders, sender, events } = build();
-    sender.sendOrderShipped.mockRejectedValue(new Error("Resend caído"));
+  it("si la sincronización falla, no rompe el webhook y lo registra", async () => {
+    const { interactor, sync, events } = build();
+    sync.execute.mockRejectedValue(new Error("Fullarg caído"));
 
     await expect(interactor.execute(dispatched)).resolves.toEqual({
       matched: true,
     });
 
-    expect(orders.releaseShippedEmail).toHaveBeenCalledWith(ORDER_ID);
     expect(events.append).toHaveBeenCalledWith(
       expect.objectContaining({
-        eventType: "shipped_email_failed",
-        payload: { message: "Resend caído" },
+        eventType: "fullarg_sync_failed",
+        payload: { message: "Fullarg caído" },
       }),
     );
   });
 
   it("avisa que no matcheó cuando el evento no trae una orden nuestra", async () => {
-    const { interactor, orders, sender } = build();
+    const { interactor, orders, sync } = build();
     orders.findByFullargSalesOrder.mockResolvedValue(null);
 
     const result = await interactor.execute({
@@ -113,7 +111,7 @@ describe("ProcessFullargWebhookInteractor — mail de seguimiento", () => {
 
     expect(result).toEqual({ matched: false });
     expect(orders.updateFullargStatus).not.toHaveBeenCalled();
-    expect(sender.sendOrderShipped).not.toHaveBeenCalled();
+    expect(sync.execute).not.toHaveBeenCalled();
   });
 
   it("encuentra el seguimiento anidado y aunque venga como número", async () => {

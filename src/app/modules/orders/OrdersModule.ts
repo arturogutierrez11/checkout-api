@@ -65,6 +65,7 @@ import { SetInvoiceStatusInteractor } from "../../../core/interactors/orders/Set
 import { SetShippingStatusInteractor } from "../../../core/interactors/orders/SetShippingStatusInteractor";
 import { SendOrderToFullargInteractor } from "../../../core/interactors/orders/SendOrderToFullargInteractor";
 import { ResendShippedEmailInteractor } from "../../../core/interactors/orders/ResendShippedEmailInteractor";
+import { SyncFullargShipmentInteractor } from "../../../core/interactors/orders/SyncFullargShipmentInteractor";
 import { OrdersController } from "../../controllers/orders/OrdersController";
 import { CheckoutInternalGuard } from "../../services/checkoutInternalAuth/guards/CheckoutInternalGuard";
 import { OrdersService } from "../../services/orders/OrdersService";
@@ -427,6 +428,27 @@ import { env } from "../../../config/env";
         PRODUCTS_REPOSITORY,
         FULLARG_GATEWAY,
         ORDER_EVENTS_REPOSITORY,
+      ],
+    },
+    {
+      provide: SyncFullargShipmentInteractor,
+      useFactory: (
+        ordersRepository: IOrdersRepository,
+        orderEventsRepository: IOrderEventsRepository,
+        fullargGateway: IFullargGateway,
+        orderEmailSender: IOrderEmailSender,
+      ) =>
+        new SyncFullargShipmentInteractor(
+          ordersRepository,
+          orderEventsRepository,
+          fullargGateway,
+          orderEmailSender,
+        ),
+      inject: [
+        ORDERS_REPOSITORY,
+        ORDER_EVENTS_REPOSITORY,
+        FULLARG_GATEWAY,
+        ORDER_EMAIL_SENDER,
       ],
     },
     {

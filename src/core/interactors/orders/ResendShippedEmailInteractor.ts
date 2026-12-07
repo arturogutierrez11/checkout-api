@@ -24,7 +24,8 @@ export class ResendShippedEmailInteractor {
       throw new OrderNotFoundError(orderId);
     }
 
-    if (!order.shippingTrackingNumber) {
+    // Flex no tiene número, pero sí operador: alcanza con que ya se haya sincronizado.
+    if (!order.shippingTrackingNumber && !order.shippingCarrier) {
       throw new OrderTrackingMissingError(orderId);
     }
 

@@ -1,6 +1,6 @@
 import { IOrderEventsRepository } from "../../adapters/repositories/orderEvents/IOrderEventsRepository";
 import { IOrdersRepository } from "../../adapters/repositories/orders/IOrdersRepository";
-import { IOrderEmailSender } from "../../adapters/services/orderEmail/IOrderEmailSender";
+import { SyncFullargShipmentInteractor } from "../orders/SyncFullargShipmentInteractor";
 import { Order, ShippingStatus } from "../../entities/orders/Order";
 
 export interface ProcessFullargWebhookInput {
@@ -70,7 +70,7 @@ export class ProcessFullargWebhookInteractor {
   constructor(
     private readonly ordersRepository: IOrdersRepository,
     private readonly orderEventsRepository: IOrderEventsRepository,
-    private readonly orderEmailSender: IOrderEmailSender,
+    private readonly syncFullargShipmentInteractor: SyncFullargShipmentInteractor,
   ) {}
 
   /** `matched` = encontramos una orden nuestra a la que corresponde el evento. */
@@ -133,52 +133,26 @@ export class ProcessFullargWebhookInteractor {
       },
     });
 
-    // El número de seguimiento recién llega con el despacho: en ese momento (y
-    // solo una vez) se le avisa al comprador.
-    if (order.status === "approved") {
-      await this.notifyTracking(order.id);
+    // Cuando Fullarg despacha, le preguntamos cómo quedó la orden (operador y
+    // seguimiento) y le avisamos al comprador. Un fallo acá nunca rompe el
+    // webhook: queda registrado y se puede reintentar desde el panel.
+    if (input.event === "shipment.dispatched" && order.status === "approved") {
+      try {
+        await this.syncFullargShipmentInteractor.execute(order.id, {
+          tolerateFetchError: true,
+        });
+      } catch (err) {
+        await this.orderEventsRepository.append({
+          orderId: order.id,
+          eventType: "fullarg_sync_failed",
+          payload: {
+            message: err instanceof Error ? err.message : String(err),
+          },
+        });
+      }
     }
 
     return { matched: true };
-  }
-
-  /**
-   * Manda el mail "Tu pedido está en camino" con el seguimiento. Un fallo del
-   * mail nunca rompe el webhook: se devuelve el turno para reintentar con el
-   * próximo evento (o a mano desde el panel) y queda registrado.
-   */
-  private async notifyTracking(orderId: string): Promise<void> {
-    const claimed = await this.ordersRepository.claimShippedEmail(orderId);
-
-    if (!claimed) {
-      return;
-    }
-
-    const order = await this.ordersRepository.getById(orderId);
-
-    if (!order) {
-      return;
-    }
-
-    try {
-      await this.orderEmailSender.sendOrderShipped(order);
-      await this.orderEventsRepository.append({
-        orderId,
-        eventType: "shipped_email_sent",
-        payload: {
-          provider: "fullarg",
-          carrier: order.shippingCarrier,
-          trackingNumber: order.shippingTrackingNumber,
-        },
-      });
-    } catch (err) {
-      await this.ordersRepository.releaseShippedEmail(orderId);
-      await this.orderEventsRepository.append({
-        orderId,
-        eventType: "shipped_email_failed",
-        payload: { message: err instanceof Error ? err.message : String(err) },
-      });
-    }
   }
 
   private async findOrder(

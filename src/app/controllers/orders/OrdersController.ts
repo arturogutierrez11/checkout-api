@@ -239,6 +239,17 @@ export class OrdersController {
     return OrderResponseDto.fromEntity(order);
   }
 
+  @Post(":id/sync-fullarg")
+  @ApiOperation({
+    summary:
+      "Ask Fullarg how the order is going; stores carrier/tracking and emails the buyer once it has shipped",
+  })
+  @ApiResponse({ status: 201, type: OrderResponseDto })
+  async syncFullarg(@Param("id") id: string): Promise<OrderResponseDto> {
+    const order = await this.ordersService.syncFullarg(id);
+    return OrderResponseDto.fromEntity(order);
+  }
+
   @Post(":id/resend-shipped-email")
   @ApiOperation({
     summary:

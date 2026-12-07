@@ -28,3 +28,17 @@ export interface CreatedFullargOrder {
   /** True si Fullarg ya tenía esta orden (reintento con la misma clave). */
   alreadyExisted: boolean;
 }
+
+/** Lo que Fullarg informa hoy de una orden (order_detail), ya normalizado. */
+export interface FullargOrderDetail {
+  /** Estado de fulfillment en inglés, ej. "Shipped". Null si no vino. */
+  fulfillmentStatus: string | null;
+  /** True cuando Fullarg ya despachó la orden. */
+  shipped: boolean;
+  /** Operador logístico (ej. "Flex", "Andreani"). */
+  carrier: string | null;
+  /** Envío en el día con mensajero propio de Fullarg: no tiene número de seguimiento. */
+  sameDay: boolean;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+}

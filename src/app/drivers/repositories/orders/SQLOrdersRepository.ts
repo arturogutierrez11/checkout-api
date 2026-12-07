@@ -609,9 +609,7 @@ export class SQLOrdersRepository implements IOrdersRepository {
       `
         update checkout_orders
         set shipped_email_sent_at = now(), updated_at = now()
-        where id = $1
-          and shipped_email_sent_at is null
-          and shipping_tracking_number is not null
+        where id = $1 and shipped_email_sent_at is null
         returning id
       `,
       [orderId],
