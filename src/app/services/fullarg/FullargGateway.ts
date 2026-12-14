@@ -37,6 +37,12 @@ function firstText(...values: unknown[]): string | null {
   return null;
 }
 
+/** Fullarg a veces devuelve el link de seguimiento sin dominio ("/api/method/..."). */
+function absoluteUrl(url: string | null): string | null {
+  if (!url) return null;
+  return url.startsWith("/") ? `${env.fullargBaseUrl}${url}` : url;
+}
+
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -175,11 +181,13 @@ export class FullargGateway implements IFullargGateway {
         Boolean(shippingTrack.same_day) ||
         Boolean(shippingTrack.is_flex),
       trackingNumber: firstText(detail.tracking, detail.seguimiento_tracking),
-      trackingUrl: firstText(
-        detail.seguimiento_open_url,
-        detail.public_track_url,
-        detail.tracking_display_url,
-        detail.seguimiento_andreani_url,
+      trackingUrl: absoluteUrl(
+        firstText(
+          detail.seguimiento_open_url,
+          detail.public_track_url,
+          detail.tracking_display_url,
+          detail.seguimiento_andreani_url,
+        ),
       ),
     };
   }

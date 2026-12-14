@@ -14,11 +14,12 @@ export interface SyncFullargShipmentOptions {
    */
   tolerateFetchError?: boolean;
   /**
-   * Avisarle al comprador por mail si la orden ya salió (default: sí). La
-   * sincronización automática lo apaga para órdenes viejas, así nadie recibe
-   * "tu pedido está en camino" días después de haberlo recibido.
+   * Solo avisarle al comprador si es esta sincronización la que pasa la orden a
+   * "Enviada". La usa la sincronización automática: así una orden que ya
+   * figuraba enviada (por ejemplo, de antes de existir este proceso) no recibe
+   * un "tu pedido está en camino" tarde.
    */
-  notifyBuyer?: boolean;
+  notifyOnlyWhenShippedNow?: boolean;
 }
 
 /**
@@ -71,6 +72,8 @@ export class SyncFullargShipmentInteractor {
       });
     }
 
+    let movedToShipped = false;
+
     if (detail) {
       await this.ordersRepository.updateFullargStatus(
         orderId,
@@ -94,6 +97,7 @@ export class SyncFullargShipmentInteractor {
         await this.ordersRepository.setShippingStatus(orderId, "delivered");
       } else if (detail.shipped && open) {
         await this.ordersRepository.setShippingStatus(orderId, "shipped");
+        movedToShipped = true;
       } else if (
         !detail.shipped &&
         order.shippingStatus === "pending_dispatch"
@@ -116,7 +120,7 @@ export class SyncFullargShipmentInteractor {
     // Si ya la entregaron, el "está en camino" llega tarde: no se manda.
     if (
       readyToNotify &&
-      options.notifyBuyer !== false &&
+      (!options.notifyOnlyWhenShippedNow || movedToShipped) &&
       detail?.delivered !== true &&
       updated.status === "approved"
     ) {

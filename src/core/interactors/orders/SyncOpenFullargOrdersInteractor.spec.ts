@@ -19,7 +19,7 @@ function order(
 }
 
 describe("SyncOpenFullargOrdersInteractor", () => {
-  it("sincroniza cada orden abierta y solo avisa por mail a las recientes", async () => {
+  it("sincroniza cada orden abierta pidiendo avisar solo al pasar a Enviada", async () => {
     const recent = order("recent", 5);
     const old = order("old", 5 * 24);
     const orders = {
@@ -37,12 +37,15 @@ describe("SyncOpenFullargOrdersInteractor", () => {
     const result = await new SyncOpenFullargOrdersInteractor(
       orders as unknown as IOrdersRepository,
       sync as unknown as SyncFullargShipmentInteractor,
-      () => NOW,
     ).execute();
 
     expect(orders.listOpenFullargOrders).toHaveBeenCalledWith(30, 100);
-    expect(sync.execute).toHaveBeenCalledWith("recent", { notifyBuyer: true });
-    expect(sync.execute).toHaveBeenCalledWith("old", { notifyBuyer: false });
+    expect(sync.execute).toHaveBeenCalledWith("recent", {
+      notifyOnlyWhenShippedNow: true,
+    });
+    expect(sync.execute).toHaveBeenCalledWith("old", {
+      notifyOnlyWhenShippedNow: true,
+    });
     expect(result).toEqual({ checked: 2, advanced: 1, failed: 0 });
   });
 
@@ -62,7 +65,6 @@ describe("SyncOpenFullargOrdersInteractor", () => {
     const result = await new SyncOpenFullargOrdersInteractor(
       orders as unknown as IOrdersRepository,
       sync as unknown as SyncFullargShipmentInteractor,
-      () => NOW,
     ).execute();
 
     expect(sync.execute).toHaveBeenCalledTimes(2);

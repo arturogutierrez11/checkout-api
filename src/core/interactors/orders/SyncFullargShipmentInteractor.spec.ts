@@ -148,12 +148,22 @@ describe("SyncFullargShipmentInteractor", () => {
     expect(sender.sendOrderShipped).not.toHaveBeenCalled();
   });
 
-  it("con notifyBuyer en false actualiza el estado pero no manda mail", async () => {
+  it("en la sincronización automática avisa cuando la pasa a Enviada", async () => {
     const { interactor, orders, sender } = build(flexShipped);
 
-    await interactor.execute(ORDER_ID, { notifyBuyer: false });
+    await interactor.execute(ORDER_ID, { notifyOnlyWhenShippedNow: true });
 
     expect(orders.setShippingStatus).toHaveBeenCalledWith(ORDER_ID, "shipped");
+    expect(sender.sendOrderShipped).toHaveBeenCalledTimes(1);
+  });
+
+  it("en la sincronización automática no avisa si ya figuraba Enviada", async () => {
+    const { interactor, orders, sender } = build(flexShipped, {
+      shippingStatus: "shipped",
+    });
+
+    await interactor.execute(ORDER_ID, { notifyOnlyWhenShippedNow: true });
+
     expect(orders.claimShippedEmail).not.toHaveBeenCalled();
     expect(sender.sendOrderShipped).not.toHaveBeenCalled();
   });

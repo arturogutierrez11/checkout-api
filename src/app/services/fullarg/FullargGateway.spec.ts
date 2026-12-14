@@ -225,6 +225,26 @@ describe("FullargGateway.getOrderDetail", () => {
     });
   });
 
+  it("completa con el dominio de Fullarg un link de seguimiento relativo", async () => {
+    mockFetch(200, {
+      message: {
+        name: "SAL-ORD-2026-04324",
+        fulfillment_status: "Shipped",
+        tracking: "360003292566940",
+        seguimiento_open_url:
+          "/api/method/wms_3pl.api.public_track.page?t=aece0dfb39da74b57a403181e8",
+      },
+    });
+
+    const detail = await new FullargGateway().getOrderDetail(
+      "SAL-ORD-2026-04324",
+    );
+
+    expect(detail.trackingUrl).toBe(
+      "https://app.fullarg.com/api/method/wms_3pl.api.public_track.page?t=aece0dfb39da74b57a403181e8",
+    );
+  });
+
   it("una orden entregada figura como despachada y entregada", async () => {
     mockFetch(200, {
       message: { name: "SAL-ORD-2026-02301", fulfillment_status: "Delivered" },

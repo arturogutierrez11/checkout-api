@@ -5,12 +5,6 @@ import { SyncFullargShipmentInteractor } from "./SyncFullargShipmentInteractor";
 const MAX_AGE_DAYS = 30;
 /** Tope por corrida, para no saturar la API de Fullarg. */
 const BATCH_LIMIT = 100;
-/**
- * Solo se le avisa por mail al comprador si la orden se mandó a Fullarg hace
- * menos de 3 días: así una orden vieja no recibe "tu pedido está en camino"
- * cuando probablemente ya llegó.
- */
-const NOTIFY_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 export interface SyncOpenFullargOrdersResult {
   checked: number;
@@ -21,14 +15,13 @@ export interface SyncOpenFullargOrdersResult {
 
 /**
  * Recorre las órdenes de Fullarg que todavía no se entregaron y las sincroniza
- * una por una (estado, operador, seguimiento y mail al comprador). Si una
- * falla, sigue con las demás.
+ * una por una (estado, operador, seguimiento). Le avisa al comprador cuando
+ * detecta que la orden pasó a Enviada. Si una falla, sigue con las demás.
  */
 export class SyncOpenFullargOrdersInteractor {
   constructor(
     private readonly ordersRepository: IOrdersRepository,
     private readonly syncFullargShipmentInteractor: SyncFullargShipmentInteractor,
-    private readonly now: () => Date = () => new Date(),
   ) {}
 
   async execute(): Promise<SyncOpenFullargOrdersResult> {
@@ -43,13 +36,11 @@ export class SyncOpenFullargOrdersInteractor {
     };
 
     for (const order of orders) {
-      const sentAt = order.fullargSentAt?.getTime() ?? 0;
-      const notifyBuyer = this.now().getTime() - sentAt <= NOTIFY_WINDOW_MS;
-
       try {
+        // El mail sale cuando esta corrida detecta que Fullarg la despachó.
         const synced = await this.syncFullargShipmentInteractor.execute(
           order.id,
-          { notifyBuyer },
+          { notifyOnlyWhenShippedNow: true },
         );
 
         if (synced.shippingStatus !== order.shippingStatus) {
