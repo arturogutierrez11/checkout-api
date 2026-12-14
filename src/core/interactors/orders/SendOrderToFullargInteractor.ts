@@ -95,6 +95,12 @@ export class SendOrderToFullargInteractor {
       status: created.status,
     });
 
+    // Ya está en manos de Fullarg: pasa sola a "Despachada". Cuando Fullarg la
+    // despacha, la sincronización la mueve a "Enviada".
+    if (order.shippingStatus === "pending_dispatch") {
+      await this.ordersRepository.setShippingStatus(orderId, "dispatched");
+    }
+
     await this.orderEventsRepository.append({
       orderId,
       eventType: "fullarg_order_created",

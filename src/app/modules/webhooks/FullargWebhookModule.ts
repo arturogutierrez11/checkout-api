@@ -16,6 +16,8 @@ import {
   IFullargGateway,
 } from "../../../core/adapters/services/fullarg/IFullargGateway";
 import { SyncFullargShipmentInteractor } from "../../../core/interactors/orders/SyncFullargShipmentInteractor";
+import { SyncOpenFullargOrdersInteractor } from "../../../core/interactors/orders/SyncOpenFullargOrdersInteractor";
+import { FullargSyncScheduler } from "../../services/fullarg/FullargSyncScheduler";
 import { FullargGateway } from "../../services/fullarg/FullargGateway";
 import { ProcessFullargWebhookInteractor } from "../../../core/interactors/webhooks/ProcessFullargWebhookInteractor";
 import { FullargWebhookController } from "../../controllers/webhooks/FullargWebhookController";
@@ -64,6 +66,19 @@ import { FullargWebhookService } from "../../services/webhooks/FullargWebhookSer
         SyncFullargShipmentInteractor,
       ],
     },
+    {
+      provide: SyncOpenFullargOrdersInteractor,
+      useFactory: (
+        ordersRepository: IOrdersRepository,
+        syncFullargShipmentInteractor: SyncFullargShipmentInteractor,
+      ) =>
+        new SyncOpenFullargOrdersInteractor(
+          ordersRepository,
+          syncFullargShipmentInteractor,
+        ),
+      inject: [ORDERS_REPOSITORY, SyncFullargShipmentInteractor],
+    },
+    FullargSyncScheduler,
     FullargWebhookService,
   ],
 })

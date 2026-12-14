@@ -11,6 +11,7 @@ const ORDER_ID = "2d61b1c1-ff47-46cc-885a-32ba36ed8bc6";
 const flexShipped: FullargOrderDetail = {
   fulfillmentStatus: "Shipped",
   shipped: true,
+  delivered: false,
   carrier: "Flex",
   sameDay: true,
   trackingNumber: null,
@@ -82,6 +83,7 @@ describe("SyncFullargShipmentInteractor", () => {
       {
         fulfillmentStatus: "Shipped",
         shipped: true,
+        delivered: false,
         carrier: "Andreani",
         sameDay: false,
         trackingNumber: "360002345678901",
@@ -100,6 +102,7 @@ describe("SyncFullargShipmentInteractor", () => {
     const { interactor, sender, orders } = build({
       fulfillmentStatus: "Shipped",
       shipped: true,
+      delivered: false,
       carrier: "Andreani",
       sameDay: false,
       trackingNumber: null,
@@ -116,6 +119,7 @@ describe("SyncFullargShipmentInteractor", () => {
     const { interactor, sender, orders } = build({
       fulfillmentStatus: "Packing",
       shipped: false,
+      delivered: false,
       carrier: "Flex",
       sameDay: true,
       trackingNumber: null,
@@ -125,6 +129,47 @@ describe("SyncFullargShipmentInteractor", () => {
     await interactor.execute(ORDER_ID);
 
     expect(orders.setShippingStatus).not.toHaveBeenCalled();
+    expect(sender.sendOrderShipped).not.toHaveBeenCalled();
+  });
+
+  it("si Fullarg la informa entregada, queda Entregada y no se manda el mail de envío", async () => {
+    const { interactor, orders, sender } = build({
+      ...flexShipped,
+      fulfillmentStatus: "Delivered",
+      delivered: true,
+    });
+
+    await interactor.execute(ORDER_ID);
+
+    expect(orders.setShippingStatus).toHaveBeenCalledWith(
+      ORDER_ID,
+      "delivered",
+    );
+    expect(sender.sendOrderShipped).not.toHaveBeenCalled();
+  });
+
+  it("con notifyBuyer en false actualiza el estado pero no manda mail", async () => {
+    const { interactor, orders, sender } = build(flexShipped);
+
+    await interactor.execute(ORDER_ID, { notifyBuyer: false });
+
+    expect(orders.setShippingStatus).toHaveBeenCalledWith(ORDER_ID, "shipped");
+    expect(orders.claimShippedEmail).not.toHaveBeenCalled();
+    expect(sender.sendOrderShipped).not.toHaveBeenCalled();
+  });
+
+  it("una orden en Fullarg que todavía no salió pasa de Por despachar a Despachada", async () => {
+    const { interactor, orders, sender } = build(
+      { ...flexShipped, fulfillmentStatus: "Sent to WMS", shipped: false },
+      { shippingStatus: "pending_dispatch" },
+    );
+
+    await interactor.execute(ORDER_ID);
+
+    expect(orders.setShippingStatus).toHaveBeenCalledWith(
+      ORDER_ID,
+      "dispatched",
+    );
     expect(sender.sendOrderShipped).not.toHaveBeenCalled();
   });
 

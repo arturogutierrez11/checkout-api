@@ -19,6 +19,11 @@ export interface IOrdersRepository {
   getById(id: string): Promise<Order | null>;
   findByZipnovaShipmentId(shipmentId: string): Promise<Order | null>;
   findByFullargSalesOrder(salesOrder: string): Promise<Order | null>;
+  /**
+   * Approved orders sent to Fullarg in the last `maxAgeDays` that aren't delivered or cancelled yet,
+   * oldest first: the ones the periodic sync still has to follow.
+   */
+  listOpenFullargOrders(maxAgeDays: number, limit: number): Promise<Order[]>;
   list(filter: {
     status?: OrderStatus;
     limit: number;

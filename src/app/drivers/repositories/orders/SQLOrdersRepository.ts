@@ -317,6 +317,27 @@ export class SQLOrdersRepository implements IOrdersRepository {
     return rows[0] ? this.mapRowToOrder(rows[0]) : null;
   }
 
+  async listOpenFullargOrders(
+    maxAgeDays: number,
+    limit: number,
+  ): Promise<Order[]> {
+    const rows = await this.queryRows<OrderRow>(
+      `
+        select ${ORDER_COLUMNS}
+        from checkout_orders
+        where fullarg_sales_order is not null
+          and status = 'approved'
+          and shipping_status in ('pending_dispatch', 'dispatched', 'shipped')
+          and fullarg_sent_at > now() - make_interval(days => $1)
+        order by fullarg_sent_at asc
+        limit $2
+      `,
+      [maxAgeDays, limit],
+    );
+
+    return rows.map((row) => this.mapRowToOrder(row));
+  }
+
   async findByFullargSalesOrder(salesOrder: string): Promise<Order | null> {
     const rows = await this.queryRows<OrderRow>(
       `select ${ORDER_COLUMNS} from checkout_orders where fullarg_sales_order = $1`,

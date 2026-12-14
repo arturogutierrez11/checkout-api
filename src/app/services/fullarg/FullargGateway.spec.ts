@@ -186,6 +186,7 @@ describe("FullargGateway.getOrderDetail", () => {
     expect(detail).toEqual({
       fulfillmentStatus: "Shipped",
       shipped: true,
+      delivered: false,
       carrier: "Flex",
       sameDay: true,
       trackingNumber: null,
@@ -222,6 +223,19 @@ describe("FullargGateway.getOrderDetail", () => {
       trackingUrl:
         "https://www.andreani.com/#!/informacionEnvio/360002345678901",
     });
+  });
+
+  it("una orden entregada figura como despachada y entregada", async () => {
+    mockFetch(200, {
+      message: { name: "SAL-ORD-2026-02301", fulfillment_status: "Delivered" },
+    });
+
+    const detail = await new FullargGateway().getOrderDetail(
+      "SAL-ORD-2026-02301",
+    );
+
+    expect(detail.shipped).toBe(true);
+    expect(detail.delivered).toBe(true);
   });
 
   it("una orden que todavía no salió no figura como despachada", async () => {

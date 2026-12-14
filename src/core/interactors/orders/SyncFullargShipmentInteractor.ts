@@ -13,6 +13,12 @@ export interface SyncFullargShipmentOptions {
    * un tracking que llegó en el webhook) en vez de fallar. Lo usa el webhook.
    */
   tolerateFetchError?: boolean;
+  /**
+   * Avisarle al comprador por mail si la orden ya salió (default: sí). La
+   * sincronización automática lo apaga para órdenes viejas, así nadie recibe
+   * "tu pedido está en camino" días después de haberlo recibido.
+   */
+  notifyBuyer?: boolean;
 }
 
 /**
@@ -76,12 +82,24 @@ export class SyncFullargShipmentInteractor {
         },
       );
 
-      const canAdvance =
+      const open =
         order.shippingStatus === "pending_dispatch" ||
         order.shippingStatus === "dispatched";
 
-      if (detail.shipped && canAdvance) {
+      if (
+        detail.delivered &&
+        order.shippingStatus !== "delivered" &&
+        order.shippingStatus !== "cancelled"
+      ) {
+        await this.ordersRepository.setShippingStatus(orderId, "delivered");
+      } else if (detail.shipped && open) {
         await this.ordersRepository.setShippingStatus(orderId, "shipped");
+      } else if (
+        !detail.shipped &&
+        order.shippingStatus === "pending_dispatch"
+      ) {
+        // Está en Fullarg pero todavía no salió: ya no está "por despachar".
+        await this.ordersRepository.setShippingStatus(orderId, "dispatched");
       }
     }
 
@@ -95,7 +113,13 @@ export class SyncFullargShipmentInteractor {
       shipped &&
       (Boolean(updated.shippingTrackingNumber) || detail?.sameDay === true);
 
-    if (readyToNotify && updated.status === "approved") {
+    // Si ya la entregaron, el "está en camino" llega tarde: no se manda.
+    if (
+      readyToNotify &&
+      options.notifyBuyer !== false &&
+      detail?.delivered !== true &&
+      updated.status === "approved"
+    ) {
       await this.notifyBuyer(updated);
     }
 

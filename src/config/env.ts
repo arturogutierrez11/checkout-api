@@ -22,6 +22,10 @@ export const env = {
   fullargSku: process.env.FULLARG_SKU,
   /** Secret del webhook (se obtiene al registrar el endpoint en Fullarg). */
   fullargWebhookSecret: process.env.FULLARG_WEBHOOK_SECRET,
+  /** Cada cuántos minutos se sincronizan las órdenes abiertas con Fullarg. 0 lo apaga. */
+  fullargSyncIntervalMinutes: Number(
+    process.env.FULLARG_SYNC_INTERVAL_MINUTES ?? 15,
+  ),
   resendApiKey: process.env.RESEND_API_KEY,
   resendFromEmail: process.env.RESEND_FROM_EMAIL,
   resendOrdersNotifyTo: process.env.RESEND_ORDERS_NOTIFY_TO ?? "hello@rituo.io",

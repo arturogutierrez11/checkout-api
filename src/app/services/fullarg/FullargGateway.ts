@@ -168,6 +168,7 @@ export class FullargGateway implements IFullargGateway {
     return {
       fulfillmentStatus,
       shipped: SHIPPED_STATUSES.has((fulfillmentStatus ?? "").toLowerCase()),
+      delivered: (fulfillmentStatus ?? "").toLowerCase() === "delivered",
       carrier: firstText(shippingTrack.carrier, shipping.method_detail),
       sameDay:
         Boolean(shipping.same_day) ||

@@ -38,8 +38,10 @@ export interface CreatedFullargOrder {
 export interface FullargOrderDetail {
   /** Estado de fulfillment en inglés, ej. "Shipped". Null si no vino. */
   fulfillmentStatus: string | null;
-  /** True cuando Fullarg ya despachó la orden. */
+  /** True cuando Fullarg ya despachó la orden (o ya la entregó). */
   shipped: boolean;
+  /** True cuando Fullarg informa la orden como entregada. */
+  delivered: boolean;
   /** Operador logístico (ej. "Flex", "Andreani"). */
   carrier: string | null;
   /** Envío en el día con mensajero propio de Fullarg: no tiene número de seguimiento. */
