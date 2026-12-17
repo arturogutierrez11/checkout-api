@@ -41,6 +41,17 @@ export interface IOrdersRepository {
     toStatus: Extract<OrderStatus, "approved" | "rejected" | "cancelled">,
     mp: UpdateMpPaymentInfoData,
   ): Promise<boolean>;
+  /**
+   * Atomic: approves an order on an approved Mercado Pago payment. Besides
+   * 'pending', it also recovers an order an earlier attempt left 'rejected'
+   * (or 'cancelled' by Mercado Pago itself, never by an admin), since the
+   * buyer can retry with another card from the same checkout. Returns the
+   * status it came from, or null if it didn't change anything.
+   */
+  approveFromMercadoPago(
+    orderId: string,
+    mp: UpdateMpPaymentInfoData,
+  ): Promise<OrderStatus | null>;
   updateMpPaymentInfo(
     orderId: string,
     mp: UpdateMpPaymentInfoData,

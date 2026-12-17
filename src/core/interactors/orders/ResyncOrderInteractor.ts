@@ -20,16 +20,17 @@ export class ResyncOrderInteractor {
 
     const payments =
       await this.mercadoPagoGateway.searchPaymentsByExternalReference(orderId);
-    const latestPayment = payments[0];
+    // Payments come newest first. An approved one wins over any later or
+    // earlier rejected attempt; otherwise the latest one decides.
+    const payment =
+      payments.find((candidate) => candidate.status === "approved") ??
+      payments[0];
 
-    if (!latestPayment) {
+    if (!payment) {
       return order;
     }
 
-    await this.applyMercadoPagoPaymentToOrderInteractor.execute(
-      order,
-      latestPayment,
-    );
+    await this.applyMercadoPagoPaymentToOrderInteractor.execute(order, payment);
 
     const updated = await this.ordersRepository.getById(orderId);
     return updated ?? order;

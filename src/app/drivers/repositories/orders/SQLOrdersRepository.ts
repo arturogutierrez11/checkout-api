@@ -434,6 +434,40 @@ export class SQLOrdersRepository implements IOrdersRepository {
     return rows.length > 0;
   }
 
+  async approveFromMercadoPago(
+    orderId: string,
+    mp: UpdateMpPaymentInfoData,
+  ): Promise<OrderStatus | null> {
+    const rows = await this.queryRows<{ previous_status: OrderStatus }>(
+      `
+        with previous as (
+          select id, status, mp_payment_status
+          from checkout_orders
+          where id = $1
+          for update
+        )
+        update checkout_orders o
+        set
+          status = 'approved',
+          mp_payment_id = $2,
+          mp_payment_status = $3,
+          mp_payment_status_detail = $4,
+          approved_at = now(),
+          updated_at = now()
+        from previous p
+        where o.id = p.id
+          and (
+            p.status in ('pending', 'rejected')
+            or (p.status = 'cancelled' and p.mp_payment_status = 'cancelled')
+          )
+        returning p.status as previous_status
+      `,
+      [orderId, mp.mpPaymentId, mp.mpPaymentStatus, mp.mpPaymentStatusDetail],
+    );
+
+    return rows[0]?.previous_status ?? null;
+  }
+
   async updateMpPaymentInfo(
     orderId: string,
     mp: UpdateMpPaymentInfoData,
